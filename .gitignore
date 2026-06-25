@@ -1,0 +1,32 @@
+# Personal secrets and local configuration
+api_key.lua
+configuration.local.lua
+*.local.lua
+.env
+.env.*
+
+# KOReader/user-generated lookup files
+AI Lookups/
+* - AI Lookups.txt
+*.sdr/
+
+# Development-only artifacts
+docs/superpowers/
+tests/
+*.log
+*.tmp
+*.bak
+*.orig
+
+# Editor and OS files
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Lua/tool caches
+.luarocks/
+luacov.*
+coverage/

@@ -4,7 +4,7 @@ local UIManager = require("ui/uimanager")
 local InfoMessage = require("ui/widget/infomessage")
 local _ = require("gettext")
 
-local queryPerplexity = require("gpt_query")
+local queryAI = require("gpt_query")
 
 local CONFIGURATION = nil
 local buttons, input_dialog
@@ -28,7 +28,7 @@ local function translateText(text, target_language)
     },
     translation_message
   }
-  return queryPerplexity(translation_history)
+  return queryAI(translation_history)
 end
 
 local function createResultText(highlightedText, message_history)
@@ -38,7 +38,7 @@ local function createResultText(highlightedText, message_history)
     if message_history[i].role == "user" then
       result_text = result_text .. _("User: ") .. message_history[i].content .. "\n\n"
     else
-      result_text = result_text .. _("Perplexity: ") .. message_history[i].content .. "\n\n"
+      result_text = result_text .. _("AI: ") .. message_history[i].content .. "\n\n"
     end
   end
 
@@ -54,7 +54,6 @@ local function showLoadingDialog()
 end
 
 local function showChatGPTDialog(ui, highlightedText, message_history)
-  
 end
 
 return showLoadingDialog

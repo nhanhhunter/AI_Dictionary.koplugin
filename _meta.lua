@@ -1,6 +1,6 @@
 return {
     name = "aidictionary",
     fullname = "AI Dictionary",
-    description = "AI dictionary and explainer using Perplexity AI",
-    version = 1.1,
+    description = "AI dictionary and explainer with configurable AI providers",
+    version = 1.0,
 }

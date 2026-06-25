@@ -1,77 +1,83 @@
-local api_key = nil
-local CONFIGURATION = nil
-
--- Attempt to load the api_key module. IN A LATER VERSION, THIS WILL BE REMOVED
-local success, result = pcall(function() return require("api_key") end)
-if success then
-  api_key = result.key
-else
-  print("api_key.lua not found, skipping...")
-end
-
--- Attempt to load the configuration module
-success, result = pcall(function() return require("configuration") end)
-if success then
-  CONFIGURATION = result
-else
-  print("configuration.lua not found, skipping...")
-end
-
--- Define your queryChatGPT function
 local https = require("ssl.https")
 local ltn12 = require("ltn12")
 local json = require("json")
+local Settings = require("settings_manager")
+local Provider = require("ai_provider")
 
-local function queryPerplexity(message_history)
-  -- Use api_key from CONFIGURATION or fallback to the api_key module
-  local api_key_value = CONFIGURATION and CONFIGURATION.api_key or api_key
-  local api_url = "https://api.perplexity.ai/chat/completions"
-  local model = "sonar"
+local CONFIGURATION = nil
+local success, result = pcall(function() return require("configuration") end)
+if success then
+  CONFIGURATION = result
+end
 
-  -- Start building the request body
-  local requestBodyTable = {
-    model = "sonar",
-    messages = message_history
-    --messages = {
-      --{role = "user", content = "Define 'free will' in 1 line."}
-    --}
-  }
+-- Backwards compatibility for older local installs that still have api_key.lua.
+local legacy_api_key = nil
+success, result = pcall(function() return require("api_key") end)
+if success and result then
+  legacy_api_key = result.key
+end
 
-  -- Add additional parameters if they exist
-  if CONFIGURATION and CONFIGURATION.additional_parameters then
-    for key, value in pairs(CONFIGURATION.additional_parameters) do
-      requestBodyTable[key] = value
-    end
+local function get_settings(runtime_settings)
+  local settings = Settings.normalize(runtime_settings or (CONFIGURATION and CONFIGURATION.ai_settings) or {})
+  settings = Settings.apply_configuration_defaults(settings, CONFIGURATION)
+  if legacy_api_key and legacy_api_key ~= "" and settings.profiles.perplexity.api_key == "" then
+    settings.profiles.perplexity.api_key = legacy_api_key
+  end
+  return settings
+end
+
+local function decode_response(response_text)
+  local ok, decoded = pcall(function()
+    return json.decode(response_text)
+  end)
+  if ok then
+    return decoded
+  end
+  return nil
+end
+
+local function queryAI(message_history, runtime_settings)
+  local settings = get_settings(runtime_settings)
+  local profile = Settings.get_active_profile(settings)
+
+  if not profile.api_key or profile.api_key == "" then
+    return "AI Dictionary API key is not configured. Open AI Dictionary settings and enter an API key."
   end
 
-  -- Encode the request body as JSON
-  local requestBody = json.encode(requestBodyTable)
-
-  local headers = {
-    ["Content-Type"] = "application/json",
-    --["Content-Length"] = tostring(#requestBody),
-    ["Authorization"] = "Bearer " .. api_key_value,
-  }
+  local provider_request = Provider.build_request(message_history, profile)
+  local requestBody = json.encode(provider_request.body)
+  provider_request.headers["Content-Length"] = tostring(#requestBody)
 
   local responseBody = {}
 
-  -- Make the HTTPS request
-  https.TIMEOUT = 10
+  https.TIMEOUT = tonumber(profile.timeout) or 30
 
-  local ok, code, responseHeaders, status_line = https.request {
-    url = api_url,
-    method = "POST",
-    headers = headers,
+  local _, code = https.request {
+    url = provider_request.url,
+    method = provider_request.method,
+    headers = provider_request.headers,
     source = ltn12.source.string(requestBody),
     sink = ltn12.sink.table(responseBody),
   }
 
-  if tostring(code) ~= "200" then
-    return "Error querying Perplexity API: " .. tostring(code) .. "\n\nResponse: " .. table.concat(responseBody) .. "\n\nRequest: " .. tostring(requestBody)
-  else
-    local response = json.decode(table.concat(responseBody))
-    return response.choices[1].message.content-- .. "\n\nRequest: " .. tostring(requestBody)
+  local code_number = tonumber(code)
+  local response_text = table.concat(responseBody)
+
+  if not code_number or code_number < 200 or code_number >= 300 then
+    return "Error querying AI provider: " .. tostring(code) .. "\n\nResponse: " .. response_text
   end
+
+  local response = decode_response(response_text)
+  if not response then
+    return "Error parsing AI provider response."
+  end
+
+  local answer = Provider.extract_text(response, profile)
+  if answer and answer ~= "" then
+    return answer
+  end
+
+  return "AI provider response did not include text content."
 end
 
-return queryPerplexity
+return queryAI
